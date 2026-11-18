@@ -1,0 +1,10 @@
+# Local installers, dependencies, source checkouts, and test files
+/GOTHIC_MODS_RU.md
+/NaturalTTS/LOCAL.md
+/NaturalTTS/Plugin/
+/NaturalTTS/adapter/
+/NaturalTTS/docs/
+/NaturalTTS/plugin-src/
+/NaturalTTS/releases/
+/NaturalTTS/samples/
+/NaturalTTS/sdk-source/
