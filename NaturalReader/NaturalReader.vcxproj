@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations"><ProjectConfiguration Include="Release|Win32"><Configuration>Release</Configuration><Platform>Win32</Platform></ProjectConfiguration></ItemGroup>
+  <PropertyGroup Label="Globals"><ProjectGuid>{B6BD0087-9844-4918-90A6-2851B5BB872B}</ProjectGuid><WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion></PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props"/>
+  <PropertyGroup Label="Configuration"><ConfigurationType>DynamicLibrary</ConfigurationType><PlatformToolset>v143</PlatformToolset><UseDebugLibraries>false</UseDebugLibraries><CharacterSet>MultiByte</CharacterSet></PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props"/>
+  <PropertyGroup>
+    <OutDir>$(ProjectDir)bin\</OutDir><IntDir>$(ProjectDir)obj\</IntDir><TargetName>NaturalReader</TargetName>
+    <IncludePath>$(ProjectDir)src;$(ProjectDir)..\NaturalTTS\plugin-src\zTTSDialogues;$(ProjectDir)..\NaturalTTS\plugin-src\zTTSDialogues\ZenGin\Gothic_UserAPI;$(ProjectDir)..\NaturalTTS\sdk-source\UnionSDK\Union\v1.0m\Include;$(ProjectDir)..\NaturalTTS\sdk-source\UnionSDK\DirectX7\include;$(IncludePath)</IncludePath>
+    <LibraryPath>$(ProjectDir)..\NaturalTTS\sdk-source\UnionSDK\Union\v1.0m\Lib;$(ProjectDir)..\NaturalTTS\sdk-source\UnionSDK\DirectX7\lib;$(LibraryPath)</LibraryPath>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile><WarningLevel>Level3</WarningLevel><Optimization>MaxSpeed</Optimization><RuntimeLibrary>MultiThreaded</RuntimeLibrary><LanguageStandard>stdcpp17</LanguageStandard><PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;_USRDLL;GOTHICPLUGIN_EXPORTS;__G2A;%(PreprocessorDefinitions)</PreprocessorDefinitions><AdditionalOptions>/wd4996 /wd4251 /wd4275 /wd4099 %(AdditionalOptions)</AdditionalOptions><DebugInformationFormat>ProgramDatabase</DebugInformationFormat></ClCompile>
+    <Link><SubSystem>Windows</SubSystem><GenerateDebugInformation>true</GenerateDebugInformation><AdditionalDependencies>ole32.lib;sapi.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="..\NaturalTTS\plugin-src\zTTSDialogues\DllMain.cpp"/><ClCompile Include="src\Reader.cpp"/>
+    <ClCompile Include="..\NaturalTTS\plugin-src\zTTSDialogues\ZenGin\Gothic_II_Addon\Globals_G2A.cpp"/>
+    <ClCompile Include="..\NaturalTTS\plugin-src\zTTSDialogues\ZenGin\Gothic_II_Addon\Statics_G2A.cpp"/>
+    <ClCompile Include="..\NaturalTTS\plugin-src\zTTSDialogues\ZenGin\Gothic_II_Addon\ClassDeclarators_G2A.cpp"/>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets"/>
+</Project>

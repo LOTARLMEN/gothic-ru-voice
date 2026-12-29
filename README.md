@@ -5,5 +5,6 @@
 ## Моды
 
 - [NaturalTTS](NaturalTTS/README.md) — локальная озвучка диалогов для Gothic II: Ночь Ворона с Union.
+- [NaturalReader](NaturalReader/README.md) — чтение книг и записок вслух по клавише R через Union.
 
 В [AGENTS.md](AGENTS.md) описано, как устроены папки проектов.

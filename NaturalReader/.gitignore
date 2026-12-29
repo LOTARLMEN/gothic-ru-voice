@@ -1,0 +1,6 @@
+/bin/
+/obj/
+/Plugin/System/Autorun/*.dll
+/releases/
+/build.log
+/LOCAL.md
