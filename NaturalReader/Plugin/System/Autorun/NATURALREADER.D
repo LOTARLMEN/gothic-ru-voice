@@ -66,7 +66,7 @@ instance ReaderChoice(C_MENU_ITEM_DEF)
 instance MenuItem_Union_Auto_NaturalReader(C_MENU_ITEM_UNION_DEF)
 {
   text[0] = Ru("Чтение вслух");
-  text[1] = Ru("Откройте книгу или записку и нажмите R для чтения вслух.");
+  text[1] = Ru("Чтение книг, записок и дневника заданий по клавише R.");
   onselaction[0] = SEL_ACTION_STARTMENU;
   onselaction_s[0] = "NaturalReader:Menu_Opt_Reader";
 };
@@ -158,14 +158,134 @@ instance MenuItem_Opt_Reader_Background_Choice(C_MENU_ITEM_DEF)
   text[0] = Ru("Выкл.|Вкл.");
 };
 
+instance MenuItem_Opt_Reader_Journal(C_MENU_ITEM)
+{
+  CurrentRow = 6;
+  ReaderLabel();
+  flags = flags & ~IT_EFFECTS_NEXT;
+  text[0] = Ru("Дневник заданий...");
+  text[1] = Ru("Голос героя и чтение новых записей в дневнике.");
+  onselaction[0] = SEL_ACTION_STARTMENU;
+  onselaction_s[0] = "NaturalReader:Menu_Opt_Journal";
+};
+
 instance MenuItem_Opt_Reader_Hint(C_MENU_ITEM_DEF)
 {
   type = MENU_ITEM_TEXT;
   posx = 0;
-  posy = 5900;
+  posy = 6350;
   dimx = 8100;
   fontname = FontSmall;
   flags = flags & ~IT_SELECTABLE;
   flags = flags | IT_TXT_CENTER;
   text[0] = Ru("R  -  начать или остановить чтение");
+};
+
+instance Menu_Opt_Journal(C_READER_MENU)
+{
+  Menu_SearchItems("NaturalReader:MENUITEM_OPT_JOURNAL_*");
+};
+
+instance MenuItem_Opt_Journal_Headline(C_MENU_ITEM_DEF)
+{
+  type = MENU_ITEM_TEXT;
+  posx = 0;
+  posy = 450;
+  dimx = 8100;
+  fontname = FontBig;
+  flags = flags & ~IT_SELECTABLE;
+  flags = flags | IT_TXT_CENTER;
+  text[0] = Ru("ДНЕВНИК ЗАДАНИЙ");
+};
+
+instance MenuItem_Opt_Journal_Enabled(C_MENU_ITEM)
+{
+  CurrentRow = 1;
+  ReaderLabel();
+  text[0] = Ru("Озвучка дневника");
+  text[1] = Ru("В дневнике выберите задание и нажмите R для чтения.");
+};
+instance MenuItem_Opt_Journal_Enabled_Choice(C_MENU_ITEM_DEF)
+{
+  ReaderChoice();
+  onchgsetoption = "JournalEnabled";
+  text[0] = Ru("Выкл.|Вкл.");
+};
+
+instance MenuItem_Opt_Journal_Voice(C_MENU_ITEM)
+{
+  CurrentRow = 2;
+  ReaderLabel();
+  text[0] = Ru("Голос героя");
+  text[1] = Ru("Голос для дневника. Скорость и громкость общие с книгами.");
+};
+instance MenuItem_Opt_Journal_Voice_Choice(C_MENU_ITEM_DEF)
+{
+  ReaderChoice();
+  onchgsetoption = "JournalVoice";
+  text[0] = Ru("Дмитрий|Андриан|Светлана|Дарья|Айдар|Евгений");
+};
+
+instance MenuItem_Opt_Journal_Auto(C_MENU_ITEM)
+{
+  CurrentRow = 3;
+  ReaderLabel();
+  text[0] = Ru("Читать новые записи");
+  text[1] = Ru("Читать новые записи автоматически, дождавшись конца диалога.");
+};
+instance MenuItem_Opt_Journal_Auto_Choice(C_MENU_ITEM_DEF)
+{
+  ReaderChoice();
+  onchgsetoption = "JournalAuto";
+  text[0] = Ru("Выкл.|Вкл.");
+};
+
+instance MenuItem_Opt_Journal_Background(C_MENU_ITEM)
+{
+  CurrentRow = 4;
+  ReaderLabel();
+  text[0] = Ru("Фоновое чтение дневника");
+  text[1] = Ru("Продолжать чтение после закрытия дневника.");
+};
+instance MenuItem_Opt_Journal_Background_Choice(C_MENU_ITEM_DEF)
+{
+  ReaderChoice();
+  onchgsetoption = "JournalBackground";
+  text[0] = Ru("Выкл.|Вкл.");
+};
+
+instance MenuItem_Opt_Journal_ReadHint(C_MENU_ITEM_DEF)
+{
+  type = MENU_ITEM_TEXT;
+  posx = 0;
+  posy = 5100;
+  dimx = 8100;
+  fontname = FontSmall;
+  flags = flags & ~IT_SELECTABLE;
+  flags = flags | IT_TXT_CENTER;
+  text[0] = Ru("R  -  прочитать все записи задания");
+};
+
+instance MenuItem_Opt_Journal_LatestHint(C_MENU_ITEM_DEF)
+{
+  type = MENU_ITEM_TEXT;
+  posx = 0;
+  posy = 5650;
+  dimx = 8100;
+  fontname = FontSmall;
+  flags = flags & ~IT_SELECTABLE;
+  flags = flags | IT_TXT_CENTER;
+  text[0] = Ru("Shift + R  -  только последняя запись");
+};
+
+instance MenuItem_Opt_Journal_StopHint(C_MENU_ITEM_DEF)
+{
+  type = MENU_ITEM_TEXT;
+  posx = 0;
+  posy = 6200;
+  dimx = 8100;
+  fontname = FontSmall;
+  flags = flags & ~IT_SELECTABLE;
+  flags = flags | IT_TXT_CENTER;
+  text[0] = Ru("Повторное нажатие R  -  остановить чтение");
 };

@@ -1,6 +1,7 @@
 ﻿#include "Documents.h"
 #include "Preview.h"
 #include "Background.h"
+#include "Journal.h"
 #include "UnionAfx.h"
 #include "Speech.h"
 
@@ -15,6 +16,9 @@ namespace Gothic_II_Addon {
     static Preview preview;
     static Background background;
     static bool allowBackground;
+    static Journal journal;
+    static bool inWorld = false;
+    static bool journalEnabled;
 
     // Keep diagnostics beside Gothic2.exe. Never record the document itself.
     static void Log(const char* event, int value = 0) {
@@ -38,7 +42,13 @@ namespace Gothic_II_Addon {
         int level = zoptions->ReadInt("NATURALREADER", "Volume", 10);
         volume = level >= 0 && level <= 10 ? level * 10 : 100;
         allowBackground = zoptions->ReadBool("NATURALREADER", "Background", false);
-        if (!enabled || !volume || (background.Active() && !allowBackground)) {
+        journalEnabled = zoptions->ReadBool("NATURALREADER", "JournalEnabled", true);
+        journal.voice = zoptions->ReadInt("NATURALREADER", "JournalVoice", 5);
+        if (journal.voice < 0 || journal.voice > 5) journal.voice = 5;
+        bool stopJournal = journal.Configure(enabled && volume && journalEnabled,
+            zoptions->ReadBool("NATURALREADER", "JournalAuto", false),
+            zoptions->ReadBool("NATURALREADER", "JournalBackground", false));
+        if (stopJournal || !enabled || !volume || (background.Active() && !allowBackground)) {
             background.Clear();
             ReaderSpeech::Stop();
         }
@@ -55,9 +65,65 @@ namespace Gothic_II_Addon {
         }
     }
 
+    static std::wstring DecodeRussian(const std::string& bytes) {
+        std::wstring result(bytes.size(), L'\0');
+        if (!bytes.empty()) {
+            int count = MultiByteToWideChar(1251, 0, bytes.data(), (int)bytes.size(),
+                                            result.data(), (int)result.size());
+            result.resize(count);
+        }
+        return result;
+    }
+
+    static bool SpeakJournal(const std::string& bytes, bool automatic) {
+        auto text = DecodeRussian(bytes);
+        if (text.empty()) return false;
+        background.Clear();
+        journal.Forget();
+        if (!ReaderSpeech::Play(text.c_str(), journal.voice, rate, volume)) {
+            Log("journal speech failed");
+            return false;
+        }
+        journal.Started(automatic);
+        Log(automatic ? "journal automatic, bytes" : "journal manual, bytes", (int)bytes.size());
+        return true;
+    }
+
+    static bool JournalKey(bool latest, const std::string& fullText, const std::string& newestText) {
+        Settings();
+        const auto& text = latest ? newestText : fullText;
+        auto action = journal.Key(ReaderSpeech::IsPlaying(), !text.empty());
+        if (action == Journal::Action::IgnoreKey) return false;
+        if (action == Journal::Action::Stop) {
+            ReaderSpeech::Stop();
+            Log("journal stop");
+        } else if (SpeakJournal(text, false)) journal.RemoveRead(text);
+        return true;
+    }
+
+    static void JournalClosed() {
+        if (journal.Close(ReaderSpeech::IsPlaying())) ReaderSpeech::Stop();
+    }
+
+    static void JournalAdded(const std::string& entry) {
+        if (!inWorld) return;
+        journal.Add(entry);
+    }
+
+    #include "JournalAuto.inl"
+    #include "JournalMenu.inl"
+
     static void GameLoop() {
         if (previewMenu && !zCMenu::GetActive()) LeavePreview();
         if (ReaderSpeech::Recover()) Log("Silero unavailable, tried SAPI");
+        if (!journal.Reading() && !journal.Pending()) return;
+        bool playing = ReaderSpeech::IsPlaying();
+        if (!playing && journal.Reading()) journal.Forget();
+        if (journal.Pending()) {
+            bool safe = inWorld && !playing && current.empty() && !previewMenu && JournalCanSpeak();
+            auto next = journal.Next(GetTickCount(), safe);
+            if (!next.empty()) SpeakJournal(next, true);
+        }
     }
 
     HOOK leaveHook AS_IF(&zCMenu::Leave, &zCMenu::ReaderLeave, Union.GetEngineVersion() == 4);
@@ -75,10 +141,11 @@ namespace Gothic_II_Addon {
         auto key = m_parOnChgSetOption.ToChar();
         if (!menu || !key) return result;
         int* field = nullptr;
-        if (!_stricmp(key, "Voice")) field = &live.voice;
+        bool journalMenu = !_stricmp(key, "JournalVoice") || !_stricmp(key, "JournalEnabled");
+        if (!_stricmp(key, "Voice") || !_stricmp(key, "JournalVoice")) field = &live.voice;
         else if (!_stricmp(key, "Rate")) field = &live.rate;
         else if (!_stricmp(key, "Volume")) field = &live.volume;
-        else if (!_stricmp(key, "Enabled")) field = &live.enabled;
+        else if (!_stricmp(key, "Enabled") || !_stricmp(key, "JournalEnabled")) field = &live.enabled;
         if (!field) return result;
 
         if (previewMenu != menu) {
@@ -86,10 +153,12 @@ namespace Gothic_II_Addon {
             Settings();
             previewMenu = menu;
             live = {enabled, voice, rate + 10, volume / 10};
+            if (journalMenu) live = {enabled && journalEnabled, journal.voice, rate + 10, volume / 10};
         }
-        *field = option;
+        *field = journalMenu && field == &live.enabled ? (enabled && option) : option;
         Log(key, option);
         background.Clear();
+        journal.Forget();
         bool played = preview.Change(live, field == &live.enabled, ReaderSpeech::Play, ReaderSpeech::Stop);
         if (played) Log(Silero::pending ? "preview Silero" : "preview SAPI", live.voice);
         else Log(live.enabled && live.volume && field != &live.enabled ?
@@ -99,7 +168,7 @@ namespace Gothic_II_Addon {
     static void InitReader() {
         Settings();
         if (enabled) Log("Silero launched", Silero::Start());
-        Log("0.3.0 initialized, enabled", enabled);
+        Log("0.4.1 initialized, enabled", enabled);
     }
 
     static void ResetReader() {
@@ -110,8 +179,19 @@ namespace Gothic_II_Addon {
         documents.Clear();
     }
 
-    static void ExitReader() {
+    static void BeginLoad() {
+        inWorld = false;
+        journal.Clear();
         ResetReader();
+    }
+
+    static void EndLoad() {
+        Settings();
+        inWorld = true;
+    }
+
+    static void ExitReader() {
+        BeginLoad();
         ReaderSpeech::Shutdown();
     }
 
@@ -129,6 +209,7 @@ namespace Gothic_II_Addon {
 
     HOOK showHook AS_IF(&oCDocumentManager::Show, &oCDocumentManager::ReaderShow, Union.GetEngineVersion() == 4);
     void __fastcall oCDocumentManager::ReaderShow(int id) {
+        journal.Forget();
         background.Clear();
         ReaderSpeech::Stop();
         current.clear();
@@ -137,10 +218,7 @@ namespace Gothic_II_Addon {
         auto bytes = documents.Text(id);
         Log("document bytes", (int)bytes.size());
         if (bytes.empty()) return;
-        current.resize(bytes.size());
-        int count = MultiByteToWideChar(1251, 0, bytes.data(), (int)bytes.size(),
-                                        current.data(), (int)current.size());
-        current.resize(count);
+        current = DecodeRussian(bytes);
     }
 
     HOOK eventHook AS_IF(&oCDocumentManager::HandleEvent, &oCDocumentManager::ReaderEvent, Union.GetEngineVersion() == 4);
@@ -171,6 +249,12 @@ namespace Gothic_II_Addon {
 
     HOOK gameEventHook AS_IF(&oCGame::HandleEvent, &oCGame::ReaderGameEvent, Union.GetEngineVersion() == 4);
     int oCGame::ReaderGameEvent(int key) {
+        if (key == KEY_R && journal.InGame() && ReaderSpeech::IsPlaying()) {
+            journal.Clear();
+            ReaderSpeech::Stop();
+            Log("journal background stopped by R");
+            return 1;
+        }
         if (key == KEY_R && background.Active() && background.ConsumeStop(ReaderSpeech::IsPlaying())) {
             ReaderSpeech::Stop();
             Log("background stopped by R");
@@ -184,7 +268,7 @@ namespace Gothic_II_Addon {
             nullptr, InitReader, ExitReader,
             nullptr, GameLoop, nullptr, nullptr,
             nullptr, nullptr,
-            ResetReader, nullptr, ResetReader, nullptr,
-            ResetReader, nullptr, ResetReader, nullptr,
+            BeginLoad, EndLoad, BeginLoad, EndLoad,
+            BeginLoad, EndLoad, BeginLoad, EndLoad,
             nullptr, nullptr, nullptr, Settings);
 }

@@ -11,7 +11,7 @@ use winreg::{RegKey, enums::HKEY_CURRENT_USER};
 use zip::ZipArchive;
 
 const DICT: &str = "NaturalReader_Dictionary.ini";
-const FILES: [&str; 2] = ["NaturalReader.dll", "NATURALREADER.D"];
+pub(crate) const FILES: [&str; 2] = ["NaturalReader.dll", "NATURALREADER.D"];
 const MARK: &str = "NaturalReader-setup-v1";
 fn error(s: &str) -> io::Error {
     io::Error::other(s)
@@ -130,7 +130,7 @@ fn running(exe: &Path) -> bool {
         hit
     }
 }
-fn preflight(game: &Path, remove: bool) -> io::Result<()> {
+pub(crate) fn preflight(game: &Path, remove: bool, full: bool) -> io::Result<()> {
     let exe = game.join("System/Gothic2.exe");
     if !exe.is_file() {
         return Err(error("Выберите папку игры с файлом System\\Gothic2.exe."));
@@ -145,7 +145,9 @@ fn preflight(game: &Path, remove: bool) -> io::Result<()> {
         if !game.join("Data/Union.vdf").is_file() {
             return Err(error("Сначала установите Union 1.0m в выбранную игру."));
         }
-        space(fs2::available_space(game)?)?;
+        if full {
+            space(fs2::available_space(game)?)?;
+        }
     }
     for path in [
         "System",
@@ -222,7 +224,7 @@ fn validate(stage: &Path, root: &Path) -> io::Result<()> {
 }
 
 // Move only named plugin files. Undo completed moves in reverse order on error.
-fn commit(moves: &[(PathBuf, PathBuf)]) -> io::Result<()> {
+pub(crate) fn commit(moves: &[(PathBuf, PathBuf)]) -> io::Result<()> {
     for (i, (a, b)) in moves.iter().enumerate() {
         if let Err(e) = fs::rename(a, b) {
             let mut ok = true;
@@ -249,7 +251,7 @@ fn run_archive(
     progress: impl Fn(u32, &str),
     archive: &Path,
 ) -> io::Result<()> {
-    preflight(game, remove)?;
+    preflight(game, remove, true)?;
     let root = game.join("System/NaturalReader");
     let autorun = game.join("System/Autorun");
     fs::create_dir_all(&root)?;
@@ -261,8 +263,50 @@ fn run_archive(
         fs::create_dir(&backup)?;
         let managed = installed(game);
         let mut moves = Vec::new();
+        let exe = game.join(crate::update::EXE);
+        let marker = root.join("launcher.version");
+        if exe.exists() && !marker.exists() && !remove {
+            return Err(error(
+                "В папке игры уже есть другой NaturalReader.exe. Проверьте этот файл.",
+            ));
+        }
+        let (plugin_v, launcher_v) = crate::update::versions(game);
+        if !remove && plugin_v.max(launcher_v) > crate::update::current() {
+            return Err(error(
+                "Установлена более новая версия. Откройте NaturalReader.exe в папке игры.",
+            ));
+        }
+        for (src, name) in [
+            (root.join("launcher.removed"), "launcher.removed"),
+            (root.join("launcher.previous"), "launcher.previous"),
+            (marker.clone(), "launcher.version"),
+            (root.join("plugin.version"), "plugin.version"),
+            (exe.clone(), crate::update::EXE),
+        ] {
+            if src.is_file() && (src != exe || marker.is_file()) {
+                if src == exe && crate::update::home().as_deref() == Some(game) {
+                    moves.push((src, root.join("launcher.removed")));
+                } else {
+                    moves.push((src, backup.join(name)));
+                }
+            }
+        }
         if !remove {
             let mut zip = ZipArchive::new(File::open(archive)?)?;
+            let prefix = zip.offset();
+            if prefix < 1024 {
+                return Err(error("Не найден встроенный лаунчер."));
+            }
+            let launcher = stage.join(crate::update::EXE);
+            io::copy(
+                &mut std::io::Read::take(File::open(archive)?, prefix),
+                &mut File::create_new(&launcher)?,
+            )?;
+            moves.push((launcher, exe));
+            for name in ["launcher.version", "plugin.version"] {
+                fs::write(stage.join(name), env!("CARGO_PKG_VERSION"))?;
+                moves.push((stage.join(name), root.join(name)));
+            }
             let len = zip.len();
             for i in 0..len {
                 let mut entry = zip.by_index(i)?;
@@ -438,6 +482,14 @@ mod tests {
         run(false).unwrap();
         assert!(installed(&game));
         assert_eq!(
+            fs::read(game.join("NaturalReader.exe")).unwrap(),
+            fs::read("../releases/NaturalReader.exe").unwrap()
+        );
+        assert_eq!(
+            crate::update::versions(&game),
+            (crate::update::current(), crate::update::current())
+        );
+        assert_eq!(
             fs::read(&dll).unwrap(),
             fs::read("../Plugin/System/Autorun/NaturalReader.dll").unwrap()
         );
@@ -454,6 +506,7 @@ mod tests {
         assert!(status.success());
         run(true).unwrap();
         assert!(!installed(&game));
+        assert!(!game.join("NaturalReader.exe").exists());
         assert_eq!(fs::read(&dll).unwrap(), b"previous");
         assert_eq!(fs::read(sys.join("Autorun/Other.dll")).unwrap(), b"other");
         assert_eq!(

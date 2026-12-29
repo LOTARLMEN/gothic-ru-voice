@@ -1,8 +1,58 @@
 #include "../src/Documents.h"
 #include "../src/Preview.h"
 #include "../src/Background.h"
+#include "../src/Journal.h"
 #include <cassert>
+static void TestJournal() {
+    std::string read;
+    auto callback = [&](bool latest, const std::string& full, const std::string& newest) {
+        read = latest ? newest : full;
+        return true;
+    };
+    assert(!ReadJournalRow(callback, "Empty", "\n---\n  \t", true));
+    const std::string row = " One\n---\nTwo\nlines\n---\nThree\n---\n";
+    assert(ReadJournalRow(callback, "Title", row, true) && read == "Three");
+    assert(ReadJournalRow(callback, "Title", row, false));
+    assert(read == "Title\n\nOne\n\nTwo\nlines\n\nThree");
+    assert(ReadJournalRow(callback, "", "\xC4\xED\xE5\xE2\xED\xE8\xEA", true));
+    assert(read == "\xC4\xED\xE5\xE2\xED\xE8\xEA");
+
+    Journal j;
+    using Act = Journal::Action;
+    assert(j.enabled && !j.automatic && !j.background && j.voice == 5);
+    j.Add("disabled");
+    assert(!j.Pending() && j.Key(false, false) == Act::IgnoreKey);
+    assert(j.Key(false, true) == Act::Read);
+    j.Started(false);
+    assert(j.Close(true) && !j.InGame());
+    j.Configure(true, true, true);
+    j.Started(false);
+    assert(!j.Close(true) && j.InGame());
+    assert(j.Key(true, true) == Act::Stop && !j.Reading());
+    j.Add("One");
+    j.Add("Two");
+    assert(j.Next(0, false).empty() && j.Next(3000, false).empty());
+    assert(j.Next(3001, true).empty() && j.Next(3700, true).empty());
+    assert(j.Next(3701, true) == "One");
+    j.Started(true);
+    assert(j.InGame() && !j.Close(true));
+    assert(j.Next(8000, false).empty());
+    j.Forget();
+    assert(j.Next(8001, true).empty());
+    assert(j.Next(8701, true) == "Two" && !j.Pending());
+    j.Add("Three");
+    j.RemoveRead("Title\n\nThree");
+    assert(!j.Pending());
+    j.Add("Four");
+    j.Clear();
+    assert(!j.Pending());
+    j.Started(true);
+    assert(j.Configure(true, false, true));
+    j.Configure(false, true, true);
+    assert(j.Key(false, true) == Act::IgnoreKey);
+}
 int main() {
+    TestJournal();
     Background bg;
     assert(!bg.Close(false, true));
     assert(!bg.ConsumeStop(true));

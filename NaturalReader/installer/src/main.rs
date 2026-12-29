@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod install;
+mod update;
 use rune::{App, AppHandle, AppSpec, CloseResponse, Color, Cx, El, TextStyle, col, el, row, text};
 use std::path::PathBuf;
 #[derive(Default)]
@@ -12,14 +13,55 @@ struct State {
     progress: u32,
     status: String,
     failed: bool,
+    bundle: bool,
 }
 fn initial() -> State {
+    let mut paths = install::detect();
+    if let Some(home) = update::home() {
+        paths.retain(|p| p != &home);
+        paths.insert(0, home);
+    }
     State {
-        paths: install::detect(),
+        paths,
+        bundle: update::bundled(),
         ..State::default()
     }
 }
 impl State {
+    fn sync(&mut self) {
+        if self.busy || self.confirm {
+            return;
+        }
+        let Some(h) = self.handle.clone() else { return };
+        let Some(path) = self.paths.get(self.selected).cloned() else {
+            return;
+        };
+        self.reset();
+        self.busy = true;
+        self.status = "Проверяем обновления на GitHub…".into();
+        if rune::task::spawn("NaturalReader update", move || {
+            let result = update::sync(&path, |progress, msg| {
+                let msg = msg.to_string();
+                h.update(move |s, tx| {
+                    s.progress = progress;
+                    s.status = msg;
+                    tx.instant();
+                });
+            });
+            h.update(move |s, tx| {
+                s.busy = false;
+                s.failed = result.is_err();
+                s.progress = if s.failed { 0 } else { 100 };
+                s.status = result.unwrap_or_else(|e| e.to_string());
+                tx.instant();
+            });
+        })
+        .is_err()
+        {
+            self.busy = false;
+            self.status = "Не удалось проверить обновления.".into();
+        }
+    }
     fn reset(&mut self) {
         self.confirm = false;
         self.progress = 0;
@@ -60,7 +102,7 @@ impl State {
                         s.status = if remove {
                             "Удалено. Предыдущие файлы восстановлены."
                         } else {
-                            "Готово! Откройте книгу в игре и нажмите R."
+                            "Готово! Откройте книгу или задание в игре и нажмите R."
                         }
                         .into();
                     }
@@ -156,20 +198,25 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
     }
     let mut actions = row().gap(10.).center_y();
     if !s.busy {
-        actions = actions.child(button(
-            "install",
-            if s.confirm {
-                "Отмена"
-            } else if installed {
-                "Обновить"
-            } else {
-                "Установить"
-            },
-            !s.confirm,
-            |s| {
-                if s.confirm { s.reset() } else { s.start(false) }
-            },
-        ));
+        if installed && !s.confirm {
+            actions = actions.child(button("sync", "Обновить через GitHub", true, State::sync));
+        }
+        if s.bundle || s.confirm {
+            actions = actions.child(button(
+                "install",
+                if s.confirm {
+                    "Отмена"
+                } else if installed {
+                    "Переустановить"
+                } else {
+                    "Установить"
+                },
+                !s.confirm && !installed,
+                |s| {
+                    if s.confirm { s.reset() } else { s.start(false) }
+                },
+            ));
+        }
         if installed {
             actions = actions.child(button(
                 "remove",
@@ -206,7 +253,13 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         }))
     }
     let status = if s.status.is_empty() {
-        "Закройте игру перед установкой. Требуется Union 1.0m."
+        if installed {
+            "Закройте игру перед обновлением."
+        } else if s.bundle {
+            "Закройте игру перед установкой. Требуется Union 1.0m."
+        } else {
+            "Для первой установки нужен полный NaturalReader_Setup.exe."
+        }
     } else {
         &s.status
     };
@@ -224,7 +277,10 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                         .w(482.)
                         .gap(7.)
                         .child(label(
-                            "GOTHIC II    /    АРХОЛОС      •      0.3.0",
+                            concat!(
+                                "GOTHIC II    /    АРХОЛОС      •      ",
+                                env!("CARGO_PKG_VERSION")
+                            ),
                             12.,
                             600.,
                             GOLD,
@@ -234,7 +290,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                 .child(wave),
         )
         .child(label(
-            "Чтение книг и записок вслух  ·  Айдар и Евгений  ·  Без интернета",
+            "Книги, записки и дневник заданий  ·  Айдар и Евгений  ·  Офлайн",
             15.,
             400.,
             0xc3d4d0,
@@ -243,7 +299,13 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         .child(pick)
         .child(choices)
         .child(label(
-            "Нужно 850 МБ свободного места. Python и модель Silero в комплекте.",
+            if installed {
+                "Голоса и словарь сохраняются при обновлении через GitHub."
+            } else if s.bundle {
+                "Нужно 850 МБ свободного места. Python и модель Silero в комплекте."
+            } else {
+                "Выберите игру с установленным NaturalReader версии 0.3.0 или новее."
+            },
             13.,
             400.,
             0xadc2c0,
@@ -279,16 +341,20 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         ))
 }
 fn main() {
-    let app = App::new(AppSpec::new(
-        "Установка NaturalReader",
-        (660., 570.),
-        initial,
-        view,
-    ));
+    let app = App::new(AppSpec::new("NaturalReader", (660., 570.), initial, view));
     let handle = app.handle();
+    let ready = handle.clone();
     app.init(move || State {
         handle: Some(handle),
         ..initial()
+    })
+    .on_ready(move |_| {
+        if update::home().is_some() {
+            ready.update(|s, tx| {
+                s.sync();
+                tx.instant();
+            });
+        }
     })
     .on_close_request(|s, _| {
         if s.busy {
@@ -305,7 +371,8 @@ fn layout() {
         Env, FramePixels, Runtime,
         render::cpu_boot::{CpuPainter, Scene, Target},
     };
-    let s = initial();
+    let mut s = initial();
+    s.bundle = true;
     println!("Steam: {:?}", s.paths);
     let mut rt = Runtime::new(s, view, (660., 570.), Env::new(true, 1.));
     rt.frame(0.);
