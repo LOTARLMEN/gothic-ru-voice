@@ -40,7 +40,7 @@ static bool JournalInput(int key, const void* callback) {
         if (index < 0 || index >= list->m_list.GetNumInList()) return false;
         const auto& row = list->m_list[index];
         if (row.content.Length() <= 0) return false;
-        const bool latest = zinput && (zinput->KeyPressed(KEY_LSHIFT) || zinput->KeyPressed(KEY_RSHIFT));
+        const bool latest = JournalShift();
         return ReadJournalRow(JournalKey, row.title.Length() ? row.title.ToChar() : "", row.content.ToChar(), latest);
     }
     return false;

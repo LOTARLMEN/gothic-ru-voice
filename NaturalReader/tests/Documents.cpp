@@ -19,6 +19,24 @@ static void TestJournal() {
 
     Journal j;
     using Act = Journal::Action;
+    assert(!j.RequestLatest());
+    j.Add("first");
+    j.Add("second");
+    j.Add("  ");
+    assert(!j.Pending() && j.RequestLatest());
+    j.Add("third");
+    assert(j.TakeRequested() == "second");
+    j.StartedShortcut();
+    assert(j.InGame() && j.Key(true, true) == Act::Stop);
+    assert(j.RequestLatest() && j.TakeRequested() == "third");
+    j.Started(false);
+    assert(j.Key(true, true, true) == Act::Read);
+    j.Configure(true, true, false);
+    j.Add("fourth");
+    assert(j.Pending() && j.RequestLatest() && !j.Pending());
+    j.ResetWorld();
+    assert(!j.Requested() && !j.RequestLatest());
+    j.Configure(true, false, false);
     assert(j.enabled && !j.automatic && !j.background && j.voice == 5);
     j.Add("disabled");
     assert(!j.Pending() && j.Key(false, false) == Act::IgnoreKey);

@@ -92,12 +92,15 @@ namespace Gothic_II_Addon {
     static bool JournalKey(bool latest, const std::string& fullText, const std::string& newestText) {
         Settings();
         const auto& text = latest ? newestText : fullText;
-        auto action = journal.Key(ReaderSpeech::IsPlaying(), !text.empty());
+        auto action = journal.Key(ReaderSpeech::IsPlaying(), !text.empty(), latest);
         if (action == Journal::Action::IgnoreKey) return false;
         if (action == Journal::Action::Stop) {
             ReaderSpeech::Stop();
             Log("journal stop");
-        } else if (SpeakJournal(text, false)) journal.RemoveRead(text);
+        } else {
+            Log(latest ? "journal selected latest, bytes" : "journal selected full, bytes", (int)text.size());
+            if (SpeakJournal(text, false)) journal.RemoveRead(text);
+        }
         return true;
     }
 
@@ -107,15 +110,51 @@ namespace Gothic_II_Addon {
 
     static void JournalAdded(const std::string& entry) {
         if (!inWorld) return;
+        Settings();
         journal.Add(entry);
+        Log("journal received, bytes", (int)entry.size());
+    }
+
+    static bool JournalShift() {
+        return (zinput && (zinput->KeyPressed(KEY_LSHIFT) || zinput->KeyPressed(KEY_RSHIFT))) ||
+               (GetKeyState(VK_SHIFT) & 0x8000);
     }
 
     #include "JournalAuto.inl"
     #include "JournalMenu.inl"
 
+    static bool shortcutHeld = false;
+    static bool RequestJournalShortcut() {
+        if (!inWorld || !current.empty() || zCMenu::GetActive() || readerJournal) return false;
+        if (shortcutHeld) return true;
+        Settings();
+        if (!journal.RequestLatest()) {
+            Log("journal shortcut unavailable");
+            return false;
+        }
+        shortcutHeld = true;
+        background.Clear();
+        ReaderSpeech::Stop();
+        Log("journal shortcut requested");
+        return true;
+    }
+
     static void GameLoop() {
         if (previewMenu && !zCMenu::GetActive()) LeavePreview();
         if (ReaderSpeech::Recover()) Log("Silero unavailable, tried SAPI");
+        // A dialogue can consume R before oCGame gets its input event.
+        if (!zinput || !zinput->KeyPressed(KEY_R)) shortcutHeld = false;
+        else if (!shortcutHeld && inWorld && JournalShift() && JournalWorldReady() &&
+                 !oCInformationManager::GetInformationManager().HasFinished())
+            RequestJournalShortcut();
+        if (journal.Requested()) {
+            if (inWorld && current.empty() && !previewMenu && JournalCanSpeak()) {
+                auto text = journal.TakeRequested();
+                Log("journal shortcut latest, bytes", (int)text.size());
+                if (SpeakJournal(text, false)) journal.StartedShortcut();
+            }
+            return;
+        }
         if (!journal.Reading() && !journal.Pending()) return;
         bool playing = ReaderSpeech::IsPlaying();
         if (!playing && journal.Reading()) journal.Forget();
@@ -168,7 +207,7 @@ namespace Gothic_II_Addon {
     static void InitReader() {
         Settings();
         if (enabled) Log("Silero launched", Silero::Start());
-        Log("0.4.1 initialized, enabled", enabled);
+        Log("0.4.2 initialized, enabled", enabled);
     }
 
     static void ResetReader() {
@@ -181,7 +220,8 @@ namespace Gothic_II_Addon {
 
     static void BeginLoad() {
         inWorld = false;
-        journal.Clear();
+        shortcutHeld = false;
+        journal.ResetWorld();
         ResetReader();
     }
 
@@ -249,6 +289,11 @@ namespace Gothic_II_Addon {
 
     HOOK gameEventHook AS_IF(&oCGame::HandleEvent, &oCGame::ReaderGameEvent, Union.GetEngineVersion() == 4);
     int oCGame::ReaderGameEvent(int key) {
+        if (key == KEY_R && JournalShift() && RequestJournalShortcut()) return 1;
+        if (key == KEY_R && journal.Requested()) {
+            journal.Clear();
+            return 1;
+        }
         if (key == KEY_R && journal.InGame() && ReaderSpeech::IsPlaying()) {
             journal.Clear();
             ReaderSpeech::Stop();

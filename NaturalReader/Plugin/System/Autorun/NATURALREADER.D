@@ -275,7 +275,7 @@ instance MenuItem_Opt_Journal_LatestHint(C_MENU_ITEM_DEF)
   fontname = FontSmall;
   flags = flags & ~IT_SELECTABLE;
   flags = flags | IT_TXT_CENTER;
-  text[0] = Ru("Shift + R  -  только последняя запись");
+  text[0] = Ru("Shift + R  -  последняя запись задания или новая запись в игре");
 };
 
 instance MenuItem_Opt_Journal_StopHint(C_MENU_ITEM_DEF)

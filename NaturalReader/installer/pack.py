@@ -25,13 +25,14 @@ if '--bundle' in sys.argv:
         z.write('../silero/NaturalReader_Dictionary.ini','NaturalReader_Dictionary.ini')
         for name in ('NaturalReader.dll','NATURALREADER.D'):
             z.write(Path('../Plugin/System/Autorun')/name,name)
-if '--setup' in sys.argv:
+if '--setup' in sys.argv or '--patch' in sys.argv:
     target=Path('../releases/NaturalReader_Setup.exe')
     target.parent.mkdir(exist_ok=True)
-    shutil.copyfile('target/release/natural-reader-setup.exe',target.with_name('NaturalReader.exe'))
     with zipfile.ZipFile(target.with_name('NaturalReader-Update.zip'),'w',zipfile.ZIP_DEFLATED) as patch:
         for name in ('NaturalReader.dll','NATURALREADER.D'):
             patch.write(Path('../Plugin/System/Autorun')/name,name)
+if '--setup' in sys.argv:
+    shutil.copyfile('target/release/natural-reader-setup.exe',target.with_name('NaturalReader.exe'))
     with target.open('wb') as out:
         for p in ['target/release/natural-reader-setup.exe','work/data.zip']:
             with open(p,'rb') as f:shutil.copyfileobj(f,out)

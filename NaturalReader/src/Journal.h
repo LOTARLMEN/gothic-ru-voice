@@ -4,16 +4,30 @@
 
 class Journal {
 public:
-    enum class Mode { Silent, Manual, Background, Automatic };
+    enum class Mode { Silent, Manual, Background, Automatic, Shortcut };
     enum class Action { IgnoreKey, Stop, Read };
     bool enabled = true, automatic = false, background = false;
     int voice = 5;
 
     bool Reading() const { return mode != Mode::Silent; }
-    bool InGame() const { return mode == Mode::Background || mode == Mode::Automatic; }
+    bool InGame() const { return mode == Mode::Background || mode == Mode::Automatic || mode == Mode::Shortcut; }
     bool Pending() const { return !entries.empty(); }
     void Forget() { mode = Mode::Silent; waiting = false; }
-    void Clear() { Forget(); entries.clear(); }
+    void Clear() { Forget(); entries.clear(); requested.clear(); }
+    void ResetWorld() { Clear(); latest.clear(); }
+    bool Requested() const { return !requested.empty(); }
+    bool RequestLatest() {
+        if (!enabled || latest.empty()) return false;
+        Clear();
+        requested = latest;
+        return true;
+    }
+    std::string TakeRequested() {
+        std::string result;
+        result.swap(requested);
+        return result;
+    }
+    void StartedShortcut() { mode = Mode::Shortcut; }
 
     // Only the active journal utterance may be affected by journal settings.
     bool Configure(bool on, bool autoRead, bool inBackground) {
@@ -21,15 +35,20 @@ public:
         automatic = autoRead;
         background = inBackground;
         if (!enabled || !automatic) entries.clear();
+        if (!enabled) requested.clear();
         bool stop = Reading() && (!enabled || (mode == Mode::Automatic && !automatic) ||
                                  (mode == Mode::Background && !background));
         if (stop) Forget();
         return stop;
     }
 
-    Action Key(bool playing, bool hasText) {
+    Action Key(bool playing, bool hasText, bool lastOnly = false) {
         if (!enabled) return Action::IgnoreKey;
-        if (Reading() && playing) {
+        if (lastOnly && hasText) {
+            Clear();
+            return Action::Read;
+        }
+        if ((Reading() && playing) || Requested()) {
             Clear();
             return Action::Stop;
         }
@@ -45,7 +64,9 @@ public:
         return playing && !background;
     }
     void Add(const std::string& entry) {
-        if (!enabled || !automatic || entry.find_first_not_of(" \t\r\n") == std::string::npos) return;
+        if (entry.find_first_not_of(" \t\r\n") == std::string::npos) return;
+        latest = entry;
+        if (!enabled || !automatic) return;
         entries.push_back(entry);
         waiting = false;
     }
@@ -74,6 +95,7 @@ public:
 private:
     Mode mode = Mode::Silent;
     std::deque<std::string> entries;
+    std::string latest, requested;
     bool waiting = false;
     unsigned since = 0;
 };
